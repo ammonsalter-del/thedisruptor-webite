@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>The Disruptor — the feed</title>
+<meta name="description" content="Short clips about The Disruptor, a free corporate entrepreneurship and innovation simulation. Play it on a laptop at disruptorsim.org/play.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{ --rail:#ffffff; --accent:#dc3545; --em:#cc2936; --amb:#e8626e; --slate:#141414; --slate2:#2d2d2d; }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--slate);color:#fff;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  #feed{height:100dvh;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none}
+  #feed::-webkit-scrollbar{display:none}
+  .card{position:relative;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden}
+  .bg{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+  .scene{font-size:17vh;line-height:1.1;filter:drop-shadow(0 8px 24px rgba(0,0,0,.5))}
+  .scene small{display:block;font-size:5vh}
+  video.clip{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000;opacity:0;transition:opacity .25s}
+  video.clip.ready{opacity:1}
+  .slot{position:absolute;top:calc(env(safe-area-inset-top,0px) + 46px);left:12px;z-index:6;
+    font-size:10px;color:rgba(255,255,255,.45);background:rgba(0,0,0,.35);
+    border:1px dashed rgba(255,255,255,.25);border-radius:6px;padding:3px 7px}
+  .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.25),transparent 25%,transparent 60%,rgba(0,0,0,.55));pointer-events:none}
+  /* progress */
+  #progress{position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;display:flex;gap:3px;padding:6px 8px;z-index:20}
+  #progress i{flex:1;height:2.5px;border-radius:2px;background:rgba(255,255,255,.25)}
+  #progress i.done{background:var(--amb)}
+  /* right rail */
+  .rail{position:absolute;right:8px;bottom:120px;display:flex;flex-direction:column;gap:20px;align-items:center;z-index:8}
+  .rail .avatar{width:48px;height:48px;border-radius:50%;border:1.5px solid #fff;overflow:hidden;background:#222;position:relative}
+  .rail .avatar svg{width:100%;height:100%;display:block}
+  .rail .avatar .plus{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%);width:18px;height:18px;
+    border-radius:50%;background:var(--em);color:#fff;font-size:14px;line-height:17px;text-align:center;font-weight:700}
+  .rail button{background:none;border:0;color:var(--rail);display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;padding:0}
+  .rail button svg{width:34px;height:34px;fill:#fff;filter:drop-shadow(0 2px 6px rgba(0,0,0,.5))}
+  .rail button.liked svg{fill:var(--accent)}
+  .rail button.marked svg{fill:var(--amb)}
+  .rail .n{font-size:12px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+  /* meta */
+  .meta{position:absolute;left:12px;right:76px;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);z-index:8}
+  .user{font-weight:700;font-size:16px;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+  .user .follow{margin-left:8px;font-size:12px;font-weight:600;color:#fff;border:1px solid #fff;
+    border-radius:4px;padding:1px 8px;background:none;cursor:pointer;vertical-align:middle}
+  .user .follow.on{color:rgba(255,255,255,.5);border-color:rgba(255,255,255,.3)}
+  .cap{margin-top:6px;font-size:14.5px;line-height:1.35;text-shadow:0 1px 4px rgba(0,0,0,.7)}
+  .tags{color:#f5b3b8;font-weight:600}
+  .sound{margin-top:8px;display:flex;align-items:center;gap:6px;font-size:13px;width:70%;overflow:hidden;white-space:nowrap}
+  .sound .txt{display:inline-block;animation:mq 8s linear infinite}
+  @keyframes mq{0%{transform:translateX(0)}100%{transform:translateX(-50%)}}
+  /* sound toggle + cue */
+  #soundBtn{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);right:10px;z-index:22;background:rgba(20,20,20,.55);
+    border:0;color:#fff;border-radius:50%;width:58px;height:58px;font-size:27px;cursor:pointer}
+  #cue{position:fixed;top:calc(env(safe-area-inset-top,0px) + 82px);right:10px;z-index:22;background:rgba(0,0,0,.6);
+    border-radius:20px;padding:9px 16px;font-size:16px;font-weight:600;cursor:pointer;animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.45}}
+  /* heart burst */
+  .burst{position:absolute;z-index:15;font-size:70px;pointer-events:none;animation:pop .8s ease-out forwards}
+  @keyframes pop{0%{transform:scale(.4) rotate(-8deg);opacity:0}25%{transform:scale(1.15) rotate(6deg);opacity:1}
+    100%{transform:scale(1) translateY(-70px);opacity:0}}
+  /* comments sheet */
+  #sheet{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--slate);border-radius:14px 14px 0 0;
+    max-height:62dvh;transform:translateY(105%);transition:transform .28s ease;display:flex;flex-direction:column}
+  #sheet.open{transform:translateY(0)}
+  #sheet header{display:flex;justify-content:center;align-items:center;padding:12px;font-size:13px;color:#bbb;position:relative}
+  #sheet header b{color:#fff}
+  #sheet .x{position:absolute;right:12px;top:8px;background:none;border:0;color:#999;font-size:20px;cursor:pointer}
+  #clist{overflow-y:auto;padding:0 14px 10px}
+  .cmt{display:flex;gap:10px;margin-bottom:14px;font-size:14px}
+  .cmt .cav{width:32px;height:32px;border-radius:50%;flex:none;overflow:hidden;background:#333}
+  .cmt .cav svg{width:100%;height:100%}
+  .cmt .who{font-size:12px;color:#999}
+  .cmt .lk{margin-left:auto;color:#777;font-size:12px;flex:none}
+  #cbar{display:flex;gap:8px;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);border-top:1px solid #404040}
+  #cbar input{flex:1;background:var(--slate2);border:0;border-radius:18px;color:#fff;padding:9px 14px;font-size:14px;outline:none}
+  #cbar button{background:none;border:0;color:var(--em);font-weight:700;font-size:14px;cursor:pointer}
+  /* toast */
+  #toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);background:rgba(45,45,45,.95);
+    color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;opacity:0;transition:.25s;z-index:40;pointer-events:none}
+  #toast.on{opacity:1;transform:translate(-50%,0)}
+  /* text + final cards */
+  .textcard{padding:0 min(9vw,48px);font-size:min(7.2vw,34px);font-weight:800;line-height:1.35;text-align:left;max-width:560px}
+  .textcard em{color:var(--amb);font-style:normal}
+  .playbtn{display:inline-block;margin-top:26px;background:var(--accent);color:#fff;text-decoration:none;
+    font-size:20px;font-weight:800;padding:16px 42px;border-radius:32px;box-shadow:0 6px 30px rgba(204,41,54,.45)}
+  .ghlink{display:block;margin-top:16px;color:#999999;font-size:13px;text-decoration:none}
+  /* cover card — the website's design */
+  .cover{position:absolute;inset:0;overflow:hidden;
+    background:linear-gradient(135deg,#1a1a1a 0%,#2d2d2d 50%,#7f1d1d 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 8vw;
+    font-family:'Inter',system-ui,-apple-system,sans-serif}
+  .cover > *:not(video){position:relative;z-index:2}
+  .cover video.clip{z-index:1}
+  .cover img.logo{width:64vw;max-width:300px;height:auto;border-radius:18px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+  .cover h1{margin:18px 0 0;font-size:min(9vw,48px);font-weight:800;letter-spacing:-.02em;color:#fff}
+  .cover .tag{margin-top:10px;font-size:13px;letter-spacing:3px;text-transform:uppercase;color:#e8626e;font-weight:600}
+  .cover .enter{margin-top:6vh;font-size:11.5px;letter-spacing:.3em;text-transform:uppercase;color:#c4c4c4;
+    animation:flicker 3.2s infinite}
+  .cover .enter b{display:block;margin:6px auto 0;max-width:230px;line-height:1.5;color:#e8626e;letter-spacing:.18em;font-size:13.5px}
+  .cover .arrow{margin-top:2.5vh;font-size:26px;color:#e8626e;animation:bob 1.6s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(8px)}}
+  @keyframes flicker{0%,100%{opacity:1}92%{opacity:1}94%{opacity:.55}96%{opacity:1}}
+  /* game-styled final card */
+  .gamecard{position:absolute;inset:0;background:linear-gradient(90deg,#141414 0%,#2d2d2d 50%,#141414 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 8vw}
+  .gamecard .hbar{position:absolute;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top,0px) + 20px) 16px 12px;
+    background:linear-gradient(90deg,#141414,#2d2d2d,#141414);border-bottom:2px solid #cc2936;
+    font-weight:900;letter-spacing:.12em;color:#e8626e;font-size:15px;text-align:left}
+  .gamecard .hbar small{display:block;color:#999999;font-weight:600;letter-spacing:.02em;font-size:11px;margin-top:2px}
+  .gamecard h2{font-size:7.5vw;font-weight:900;margin:0;color:#fff;font-family:'Inter',system-ui,sans-serif}
+  .gamecard .rocket{font-size:10vh;margin:1.5vh 0;filter:drop-shadow(0 0 24px rgba(204,41,54,.5))}
+  .stats{display:flex;gap:10px;margin-top:2vh;flex-wrap:wrap;justify-content:center}
+  .stat{background:rgba(255,255,255,.06);border:1px solid #404040;border-radius:8px;padding:8px 14px;font-size:12.5px;color:#e0e0e0}
+  .stat b{display:block;color:#e8626e;font-size:16px}
+  .playbtn2{display:inline-block;margin-top:3.5vh;background:#cc2936;color:#fff;
+    text-decoration:none;font-size:19px;font-weight:700;padding:15px 44px;border-radius:12px;letter-spacing:.5px;
+    border:1px solid #dc3545;box-shadow:0 6px 28px rgba(204,41,54,.4);font-family:inherit}
+  .cover .ghlink{color:#777777}
+  @media (prefers-reduced-motion: reduce){ .sound .txt,#cue,.cover .arrow,.cover .enter{animation:none} }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<button id="soundBtn" aria-label="toggle sound">🔇</button>
+<div id="cue">tap for sound 🔊</div>
+<main id="feed" aria-label="The Disruptor feed"></main>
+
+<div id="sheet" role="dialog" aria-label="comments">
+  <header><b id="ccount"></b>&nbsp;comments <button class="x" id="cclose" aria-label="close">✕</button></header>
+  <div id="clist"></div>
+  <div id="cbar"><input id="cinput" placeholder="add a comment…" aria-label="add a comment">
+  <button id="csend">Post</button></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const AVATARS = {"wing": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#0f766e\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">W</text></svg>", "alessio": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#7f1d1d\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">A</text></svg>", "marieke": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#b45309\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">M</text></svg>", "dani": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#1d4ed8\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">D</text></svg>", "gerrit": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#374151\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">G</text></svg>", "otis": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#57534e\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">O</text></svg>", "seb": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#0f766e\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">S</text></svg>", "liv": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#9d174d\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">L</text></svg>", "meera": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#6d28d9\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">M</text></svg>", "gwen": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#b91c1c\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">G</text></svg>", "mehdi": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#0e7490\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">M</text></svg>", "yasmin": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#be123c\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">Y</text></svg>", "oona": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#4d7c0f\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">O</text></svg>", "saskia": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#c2410c\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">S</text></svg>", "arno": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#1e40af\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">A</text></svg>", "marit": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#7e22ce\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">M</text></svg>", "femi": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#15803d\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">F</text></svg>", "hamza": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#a16207\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">H</text></svg>", "yara": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#db2777\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">Y</text></svg>", "kasia": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#0369a1\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">K</text></svg>", "ronan": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#4b5563\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">R</text></svg>", "fenna": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#9f1239\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">F</text></svg>", "lorenzo": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#1e3a8a\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">L</text></svg>", "susan": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#92400e\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">S</text></svg>", "holger": "<svg viewBox=\"0 0 80 80\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"40\" cy=\"40\" r=\"40\" fill=\"#334155\"/><text x=\"40\" y=\"52\" text-anchor=\"middle\" font-family=\"Inter,Helvetica,Arial,sans-serif\" font-size=\"34\" font-weight=\"700\" fill=\"#ffffff\">H</text></svg>"};
+const GAME_URL = "https://disruptorsim.org/play/";
+
+/* ============ THE DECK ============
+   The cover plays media/card00.mp4 behind its title. The final card has no clip: text:true keeps the player from asking for one. */
+const CARDS = [
+ {id:"card00", av:null, avimg:"media/avatar.png", user:"thedisruptor.game", cap:"you are about to enter another dimension",
+  tags:"#thedisruptorzone", sound:"theremin — the disruptor zone",
+  zone:true, likes:18600, comments:[
+   ["arno","the theremin got me","1.9k"],
+   ["femi","here we go again 😭","588"]]},
+ {id:"card01", av:"alessio", user:"alessio.travels", cap:"flying home. eventually",
+  tags:"#thedisruptor #delayedbyinnovation #lastcallforthecio", sound:"original sound — alessio.travels",
+  scene:"✈️💻🏃", sub:"laptop open. plane boarding.",
+  likes:13200, comments:[
+   ["saskia","he is not going to make it","2.0k"],
+   ["ronan","do you think he saved the game before he ran off?","1.6k"],
+   ["oona","he thought it was just a stage gate","1.2k"],
+   ["kasia","they paged him twice. he was in a board meeting","905"],
+   ["hamza","that is the fastest any chief innovation officer has moved all year","640"],
+   ["mehdi","missing a flight for a game about a belgian fitness company. fair","388"]]},
+ {id:"card08", av:"meera", user:"meera.hired", cap:"three years at vélox and the interview took eight seconds",
+  tags:"#thedisruptor #yourehired", sound:"original sound — meera.hired",
+  scene:"📄🤝", sub:"85 out of 100.",
+  likes:11800, comments:[
+   ["hamza","i got 41. not sending that one","1.3k"],
+   ["arno","the handshake 😭","760"],
+   ["fenna","the only line on her cv that mattered","545"]]},
+ {id:"card14", av:"wing", user:"wing.in.hk", cap:"some people check the showers. she checked for vélox",
+  tags:"#thedisruptor #justplayit", sound:"original sound — wing.in.hk",
+  scene:"🏙️🏋️", sub:"the gym tour.",
+  likes:12400, comments:[
+   ["hamza","i asked my gym for a vélox bike. they looked at me the same way","1.4k"],
+   ["yara","he has been waiting years for someone to ask that","870"],
+   ["ronan","the tour was going well until she asked the only question that matters","402"]]},
+ {id:"card02", av:"marieke", user:"marieke.eats.frites", cap:"eating frites while playing a game about fitness equipment",
+  tags:"#thedisruptor #fritesbeforefitness", sound:"original sound — marieke.eats.frites",
+  scene:"🍟🇧🇪💻", sub:"frites by the canal. the board on the laptop.",
+  likes:9700, comments:[
+   ["oona","the little flag in the cone 🇧🇪","1.6k"],
+   ["mehdi","mayo or andalouse, that's the real question","1.2k"],
+   ["yara","the board is asking questions and she just keeps eating","903"]]},
+ {id:"card11", av:"lorenzo", user:"lorenzo.at.vitapro", cap:"vitapro of ancona. in the game, your rival. in this clip, your biggest fan",
+  tags:"#thedisruptor #yourrivals", sound:"original sound — lorenzo.at.vitapro",
+  scene:"🌊💻😟", sub:"ancona. the sea. the laptop.",
+  likes:10600, comments:[
+   ["saskia","the dolce vita never looks so bleak","1.7k"],
+   ["yara","at least he has better coffee","1.2k"],
+   ["ronan","they have the sea. we have the canal","430"]]},
+ {id:"card05", av:"otis", user:"otis.the.terrier", cap:"his first innovation launch. he has notes",
+  tags:"#thedisruptor #dogsdontpatent", sound:"the innovation launch sound + one bark",
+  scene:"🐶💻🚀", sub:"the launch sound. then the bark.",
+  likes:17300, comments:[
+   ["yasmin","he will only innovate if offered a treat","2.6k"],
+   ["oona","the head tilt before the bark","1.5k"],
+   ["yara","who's a good chief innovation officer","1.1k"]]},
+ {id:"card04", av:"gerrit", user:"gerrit.at.the.gym", cap:"he is on his third patent. i am on my second rep",
+  tags:"#thedisruptor #IPbeatssquats", sound:"original sound — gerrit.at.the.gym",
+  scene:"🏋️💻", sub:"leg day.",
+  likes:15900, comments:[
+   ["hamza","he didn't look up once","1.3k"],
+   ["marit","paying for a personal trainer. getting a chief innovation officer","412"]]},
+ {id:"card12", av:"susan", user:"susan.at.ironcore", cap:"ironcore athletics, chicago. your rivals in the game. taking it well",
+  tags:"#thedisruptor #yourrivals", sound:"original sound — susan.at.ironcore",
+  scene:"✈️🪪☕", sub:"gate. name tags still on.",
+  likes:9300, comments:[
+   ["kasia","bet they are sitting in economy, middle seats","1.5k"],
+   ["femi","this is the flight home after you launched a first-to-market H3 innovation","702"]]},
+ {id:"card06", av:"seb", user:"seb.in.transit", cap:"border control only had one question",
+  tags:"#thedisruptor #nopassportnoproblem", sound:"original sound — seb.in.transit",
+  scene:"🛂📘", sub:"passport control.",
+  likes:12100, comments:[
+   ["kasia","he gets to keep the stamp too!","2.0k"],
+   ["femi","what happens if you say padawan","1.7k"],
+   ["mehdi","i'm still a youngling, they'd send me home 😭","980"],
+   ["fenna","she did not blink once","820"]]},
+ {id:"card03", av:"dani", user:"dani.at.home", cap:"the doctor said exercise. the board said deliver",
+  tags:"#thedisruptor #doubletimingonthetreadmill", sound:"original sound — dani.at.home",
+  scene:"🏃💻📉", sub:"the speed is going down.",
+  likes:8400, comments:[
+   ["fenna","i hope he is not playing jugaad","1.4k"],
+   ["kasia","i wonder if the treadmill speeds up if he has a good year","1.1k"],
+   ["femi","that shelf does not look safe","690"],
+   ["ronan","just walk mate","377"]]},
+ {id:"card07", av:"liv", user:"liv.and.co", cap:"she beat the hardest version of the game. that takes some doing",
+  tags:"#thedisruptor #innovationjedimaster", sound:"original sound — liv.and.co",
+  scene:"☕☕☕", sub:"three coffees.",
+  likes:14600, comments:[
+   ["yasmin","she said it so quietly 😭","2.3k"],
+   ["ronan","team lead doesn't come close","1.4k"],
+   ["marit","i'm still on forge","640"]]},
+ {id:"card13", av:"holger", user:"holger.at.fitlogic", cap:"fitlogic, munich. your rivals in the game. confidence is not one of their weaknesses",
+  tags:"#thedisruptor #famouslastwords", sound:"original sound — holger.at.fitlogic",
+  scene:"🏃‍♂️📣", sub:"the new treadmill. the big reveal.",
+  likes:11500, comments:[
+   ["marit","\"foundation owned.\" has he never heard of novo, bosch, tata, patagonia...","1.9k"],
+   ["fenna","the red devils did better at the last world cup than germany","1.2k"],
+   ["yasmin","fair play, it's a nice treadmill","512"]]},
+ {id:"card09", av:"gwen", user:"gwen.innovates", cap:"her acceptance speech was one sentence long",
+  tags:"#thedisruptor #veloxrules", sound:"applause — innovator of the year",
+  scene:"🏆🎤", sub:"some years from now.",
+  likes:20400, comments:[
+   ["anouk","somewhere katrien de wolf is taking the credit","2.3k"],
+   ["yara","the clapping at the back 😭","1.2k"],
+   ["kasia","years from now, somebody owes this game a thank you","880"],
+   ["bram","she never did say which version she played","640"]]},
+ {id:"card10", av:null, user:"thedisruptor.game", cap:"free. instant. no sign-up. play it on a laptop.",
+  tags:"#thedisruptor #playnow", sound:"original sound — the disruptor",
+  final:true, text:true, likes:28900, comments:[
+   ["ronan","just play it","4.8k"],
+   ["oona","good luck with the board 🍀","2.1k"],
+   ["marit","see you in gauntlet","1.0k"]]}
+];
+
+/* ============ build ============ */
+const feed = document.getElementById("feed");
+const prog = document.getElementById("progress");
+const fmt = n => n>=1000 ? (n/1000).toFixed(n>=10000?0:1).replace(".0","")+"K" : n;
+const store = JSON.parse(localStorage.getItem("disruptorfeed")||"{}");
+const save = () => localStorage.setItem("disruptorfeed", JSON.stringify(store));
+
+const GRADS = ["#141414,#7f1d1d","#141414,#404040","#1a1a1a,#991b1b","#141414,#2d2d2d",
+ "#2d2d2d,#555555","#141414,#b91c1c","#1a1a1a,#7f1d1d","#2d2d2d,#404040","#141414,#991b1b",
+ "#2d2d2d,#7f1d1d","#141414,#555555","#2d2d2d,#991b1b","#141414,#2d2d2d","#2d2d2d,#141414"];
+
+CARDS.forEach((c,i)=>{
+  const s = document.createElement("section");
+  s.className = "card"; s.dataset.i = i;
+  const liked = store["like_"+c.id], marked = store["mark_"+c.id];
+  const railAv = c.avimg ? `<img src="${c.avimg}" alt="" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">`
+    : c.av ? AVATARS[c.av] : `<img src="media/logo.png" alt="" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">`;
+  let bg;
+  if (c.final){
+    bg = `<div class="cover">
+      <h1 style="font-size:min(9vw,48px)">your three years start now</h1>
+      <div class="tag" style="letter-spacing:1.2px;font-size:12px;line-height:1.6">The Disruptor · A Corporate Entrepreneurship &amp; Innovation Simulation</div>
+      <div class="stats">
+        <div class="stat"><b>free</b>always</div>
+        <div class="stat"><b>instant</b>nothing to install</div>
+        <div class="stat"><b>no sign-up</b>just play</div>
+      </div>
+      <button class="playbtn2" style="border:1px solid #dc3545;cursor:pointer" onclick="sendYourself()">✉ &nbsp;Send it to yourself</button>
+      <div style="margin-top:12px;font-size:13px;color:#e0e0e0">it&rsquo;s a laptop game &mdash; send the link, play it big<br>
+        <span style="color:#e8626e;font-weight:700;font-size:15px">disruptorsim.org/play</span></div>
+      </div>`;
+  } else if (c.zone){
+    bg = `<div class="cover">
+      <img class="logo" src="media/logo.png" alt="The Disruptor logo" onerror="this.style.display='none'">
+      <div class="tag" style="margin-top:22px">swipe up</div>
+      <div class="enter">do not adjust your phone<b>you are entering the disruptor zone</b></div>
+      <div class="arrow">⌄</div>
+      </div>`;
+  } else if (c.text){
+    bg = `<div class="bg" style="background:linear-gradient(135deg,#1a1a1a 0%,#2d2d2d 50%,#7f1d1d 100%)">
+      <div class="textcard" style="font-family:'Inter',system-ui,sans-serif">${c.text}</div></div>`;
+  } else {
+    bg = `<div class="bg" style="background:linear-gradient(160deg,${GRADS[i%GRADS.length]})">
+      <div><div class="scene">${c.scene}</div><small class="scene" style="font-size:2.2vh;opacity:.85;margin-top:2vh;display:block">${c.sub||""}</small></div></div>
+      `;
+  }
+  const furniture = c.final ? "" : `
+    <div class="rail">
+      <div class="avatar">${railAv}${(c.av||c.avimg)?'<div class="plus">+</div>':""}</div>
+      <button class="like ${liked?"liked":""}" aria-label="like">
+        <svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-10-9C.6 8.6 2.6 5 6 5c2 0 3.4 1.1 4 2.2C10.6 6.1 12 5 14 5c3.4 0 5.4 3.6 4 7-2.5 4.4-10 9-6 9z" transform="translate(2 -1) scale(.92)"/></svg>
+        <span class="n">${fmt(c.likes + (liked?1:0))}</span></button>
+      <button class="cbtn" aria-label="comments">
+        <svg viewBox="0 0 24 24"><path d="M12 2C6.5 2 2 5.9 2 10.7c0 2.8 1.6 5.3 4 6.9L5 22l4.8-2.5c.7.1 1.4.2 2.2.2 5.5 0 10-3.9 10-8.9S17.5 2 12 2z"/></svg>
+        <span class="n">${fmt(Math.round(c.likes/17) + c.comments.length*13)}</span></button>
+      <button class="mark ${marked?"marked":""}" aria-label="save">
+        <svg viewBox="0 0 24 24"><path d="M6 2h12a1 1 0 011 1v19l-7-4.5L5 22V3a1 1 0 011-1z"/></svg>
+        <span class="n">${marked?"saved":"save"}</span></button>
+      <button class="share" aria-label="share">
+        <svg viewBox="0 0 24 24"><path d="M14 3l8 7-8 7v-4C7 13 4 16 2 20c0-7 4-11 12-12V3z"/></svg>
+        <span class="n">share</span></button>
+    </div>
+    <div class="meta">
+      <div class="user">@${c.user}<button class="follow ${store["fol_"+c.id]?"on":""}">${store["fol_"+c.id]?"Following":"Follow"}</button></div>
+      <div class="cap">${c.cap} <span class="tags">${c.tags}</span></div>
+    </div>`;
+  s.innerHTML = c.final ? `${bg}` : `${bg}<div class="shade"></div>${furniture}`;
+  feed.appendChild(s);
+  const seg = document.createElement("i"); prog.appendChild(seg);
+});
+
+/* progress + current card + video lifecycle */
+let current = 0, muted = true;
+const cards = [...document.querySelectorAll(".card")];
+const segs = [...prog.children];
+const soundBtn = document.getElementById("soundBtn");
+const cue = document.getElementById("cue");
+
+function ensureVideo(i){
+  const c = CARDS[i]; if(!c || c.text) return;
+  const sec = cards[i];
+  if (sec.querySelector("video")) return;
+  const v = document.createElement("video");
+  v.className="clip"; v.src = "media/"+c.id+".mp4";
+  v.muted = true; v.loop = true; v.playsInline = true; v.setAttribute("playsinline","");
+  v.preload = "none";
+  v.addEventListener("canplay", ()=> v.classList.add("ready"));
+  v.addEventListener("loadedmetadata", ()=> v.classList.add("ready"));
+  v.addEventListener("error", ()=> v.remove());
+  const cover = sec.querySelector(".cover");
+  if ((c.zone || c.final) && cover) cover.insertBefore(v, cover.firstChild);   // behind the title, above the gradient
+  else sec.insertBefore(v, sec.querySelector(".shade"));
+}
+
+function activate(i){
+  if (i < 0 || i >= cards.length) return;
+  current = i;
+  segs.forEach((s,k)=> s.classList.toggle("done", k<=i));
+  ensureVideo(i); ensureVideo(i+1);
+  cards.forEach((sec,k)=>{
+    const v = sec.querySelector("video");
+    if (!v) return;
+    if (k === i || k === i + 1) v.preload = "auto";
+    if (k === i){ v.muted = muted; v.play().catch(()=>{}); }
+    else if (!v.paused) v.pause();
+  });
+}
+const io = new IntersectionObserver(es=>{
+  es.forEach(e=>{
+    if (e.isIntersecting && e.intersectionRatio > .55) activate(+e.target.dataset.i);
+  });
+},{threshold:[0,.6,1]});
+cards.forEach(c=>io.observe(c));
+let scrollTimer;
+feed.addEventListener("scroll", ()=>{
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(()=>{
+    const i = Math.round(feed.scrollTop / feed.clientHeight);
+    if (i !== current) activate(i);
+    else {
+      ensureVideo(i); ensureVideo(i+1);
+      const v = cards[i] && cards[i].querySelector("video");
+      if (v && v.paused){ v.muted = muted; v.play().catch(()=>{}); }
+    }
+  }, 120);
+}, {passive:true});
+for (let k = 0; k < cards.length; k++) ensureVideo(k);
+activate(0);
+
+/* sound */
+let blessed = false;
+function setMuted(m){
+  muted = m;
+  soundBtn.textContent = m ? "🔇" : "🔊";
+  if (m){
+    cards.forEach(sec=>{ const v = sec.querySelector("video"); if (v) v.muted = true; });
+  } else {
+    if (!blessed){
+      /* one-time, inside a user gesture: bless every video element for unmuted playback (iOS is per-element) */
+      cards.forEach((sec,k)=>{
+        const v = sec.querySelector("video");
+        if (!v) return;
+        v.muted = false;
+        const p = v.play();
+        if (p && p.then) p.then(()=>{ if (k !== current) v.pause(); }).catch(()=>{});
+        if (k !== current) setTimeout(()=>{ if (k !== current) v.pause(); }, 60);
+      });
+      blessed = true;
+    }
+    const cv = cards[current] && cards[current].querySelector("video");
+    if (cv){ cv.muted = false; cv.play().catch(()=>{}); }
+    cue.style.display = "none";
+  }
+}
+soundBtn.addEventListener("click", ()=> setMuted(!muted));
+cue.addEventListener("click", ()=> setMuted(false));
+
+/* taps: single = pause/play, double = like */
+let lastTap = 0, tapTimer;
+feed.addEventListener("click", ev=>{
+  if (ev.target.closest(".rail,.meta,a,button")) return;
+  if (muted){ setMuted(false); lastTap = Date.now(); return; }
+  const now = Date.now();
+  if (now - lastTap < 300){
+    clearTimeout(tapTimer);
+    doLike(current, ev.clientX, ev.clientY, true);
+  } else {
+    tapTimer = setTimeout(()=>{
+      const v = cards[current].querySelector("video");
+      if (v) v.paused ? v.play() : v.pause();
+    }, 300);
+  }
+  lastTap = now;
+});
+
+function doLike(i, x, y, forceOn){
+  const c = CARDS[i], sec = cards[i];
+  const btn = sec.querySelector(".like"), n = btn.querySelector(".n");
+  const key = "like_"+c.id;
+  if (forceOn && store[key]) { burst(sec,x,y); return; }
+  store[key] = !store[key]; save();
+  btn.classList.toggle("liked", !!store[key]);
+  n.textContent = fmt(c.likes + (store[key]?1:0));
+  if (store[key] && x!==undefined) burst(sec,x,y);
+}
+function burst(sec,x,y){
+  const h = document.createElement("div");
+  h.className="burst"; h.textContent="❤️";
+  const r = sec.getBoundingClientRect();
+  h.style.left=(x-r.left-35)+"px"; h.style.top=(y-r.top-35)+"px";
+  sec.appendChild(h); setTimeout(()=>h.remove(), 850);
+}
+
+/* rail buttons */
+feed.addEventListener("click", ev=>{
+  const sec = ev.target.closest(".card"); if(!sec) return;
+  const i = +sec.dataset.i, c = CARDS[i];
+  if (ev.target.closest(".like")) doLike(i, undefined, undefined, false);
+  if (ev.target.closest(".mark")){
+    const key="mark_"+c.id; store[key]=!store[key]; save();
+    const b = sec.querySelector(".mark");
+    b.classList.toggle("marked", !!store[key]);
+    b.querySelector(".n").textContent = store[key]?"saved":"save";
+  }
+  if (ev.target.closest(".share")){
+    (navigator.share ? navigator.share({title:"The Disruptor", url:GAME_URL}).catch(()=>{}) :
+      navigator.clipboard.writeText(GAME_URL).then(()=>toast("link copied — send it")));
+  }
+  if (ev.target.closest(".follow")){
+    const key="fol_"+c.id; store[key]=!store[key]; save();
+    const f = sec.querySelector(".follow");
+    f.classList.toggle("on", !!store[key]);
+    f.textContent = store[key] ? "Following" : "Follow";
+  }
+  if (ev.target.closest(".cbtn")) openSheet(i);
+});
+
+/* comments */
+const sheet=document.getElementById("sheet"), clist=document.getElementById("clist"),
+ ccount=document.getElementById("ccount"), cinput=document.getElementById("cinput");
+function openSheet(i){
+  const c = CARDS[i];
+  ccount.textContent = fmt(c.comments.length*137+58);
+  clist.innerHTML = c.comments.map(([who,txt,lk])=>`
+    <div class="cmt"><div class="cav">${AVATARS[who]||""}</div>
+    <div><div class="who">${who}</div>${txt}</div><div class="lk">❤ ${lk}</div></div>`).join("");
+  sheet.classList.add("open"); sheet.dataset.i = i;
+}
+document.getElementById("cclose").addEventListener("click", ()=> sheet.classList.remove("open"));
+document.getElementById("csend").addEventListener("click", ()=>{
+  const t = cinput.value.trim(); if(!t) return;
+  clist.insertAdjacentHTML("afterbegin",
+   `<div class="cmt"><div class="cav"><div style="width:100%;height:100%;display:grid;place-items:center">🫵</div></div>
+    <div><div class="who">you</div>${t.replace(/</g,"&lt;")}</div><div class="lk">❤ 0</div></div>`);
+  cinput.value=""; toast("posted (to this device, anyway)");
+});
+
+/* toast + keys */
+const toastEl=document.getElementById("toast");
+let tt; function toast(m){ toastEl.textContent=m; toastEl.classList.add("on");
+  clearTimeout(tt); tt=setTimeout(()=>toastEl.classList.remove("on"),1800); }
+
+/* final card: send the game link to yourself */
+function sendYourself(){
+  if (navigator.share){
+    navigator.share({title:"The Disruptor", text:"play it on a laptop:", url:GAME_URL}).catch(()=>{});
+  } else {
+    navigator.clipboard.writeText(GAME_URL).then(()=>toast("link copied — see you on the big screen"))
+      .catch(()=>toast(GAME_URL));
+  }
+}
+document.addEventListener("keydown", e=>{
+  if (e.key==="ArrowDown"||e.key==="ArrowUp"){
+    e.preventDefault();
+    const next = Math.min(Math.max(current+(e.key==="ArrowDown"?1:-1),0),cards.length-1);
+    cards[next].scrollIntoView({behavior:"smooth"});
+  }
+  if (e.key===" "){ e.preventDefault();
+    const v=cards[current].querySelector("video"); if(v) v.paused?v.play():v.pause(); }
+  if (e.key==="Escape") sheet.classList.remove("open");
+});
+
+</script>
+</body>
+</html>
